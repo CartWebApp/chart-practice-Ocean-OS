@@ -1,178 +1,406 @@
 // change this to reference the dataset you chose to work with.
-import { bikeShare as chartData } from "./data/bikeShare.js";
+import { bikeShare as bike_share_data } from './data/bikeShare.js';
+import { climateData as climate_data } from './data/climateData.js';
+import { gameSales as game_sales_data } from './data/gameSales.js';
 
 // --- DOM helpers ---
-const monthSelect = document.getElementById("monthSelect");
-const hoodSelect = document.getElementById("hoodSelect");
-const metricSelect = document.getElementById("metricSelect");
-const chartTypeSelect = document.getElementById("chartType");
-const renderBtn = document.getElementById("renderBtn");
-const dataPreview = document.getElementById("dataPreview");
-const canvas = document.getElementById("chartCanvas");
+const x_axis_select = document.getElementById('monthSelect');
+const y_axis_select = document.getElementById('hoodSelect');
+const metric_select = document.getElementById('metricSelect');
+const chart_type_select = document.getElementById('chartType');
+const render = document.getElementById('renderBtn');
+const data_preview = document.getElementById('dataPreview');
+const canvas = document.getElementById('chartCanvas');
+const data_set_select = document.querySelector('#dataset-select');
+const header = document.querySelector('h1');
 
-let currentChart = null;
+const datasets = /** @type {const} */ ({
+    'climate data': {
+        name: 'Climate',
+        dataset: climate_data,
+        x_axis: 'month',
+        y_axis: 'city',
+        metrics: /** @type {Array<keyof typeof climate_data[number]>} */ (
+            Object.keys(climate_data[0])
+        ).filter(key => typeof climate_data[0][key] === 'number')
+    },
+    'game sales': {
+        name: 'Game Sales',
+        dataset: game_sales_data,
+        x_axis: 'publisher',
+        y_axis: 'title',
+        metrics: /** @type {Array<keyof typeof game_sales_data[number]>} */ (
+            Object.keys(game_sales_data[0])
+        ).filter(key => typeof game_sales_data[0][key] === 'number')
+    },
+    'bike share': {
+        name: 'BikeShare',
+        dataset: bike_share_data,
+        x_axis: 'month',
+        y_axis: 'hood',
+        metrics: /** @type {Array<keyof typeof bike_share_data[number]>} */ (
+            Object.keys(bike_share_data[0])
+        ).filter(key => typeof bike_share_data[0][key] === 'number')
+    }
+});
+
+/**
+ * @param {string} name
+ */
+function prettify(name) {
+    return name
+        .replace(/[a-z][A-Z]/g, m => m.split('').join(' '))
+        .replace(/(^|\s)[a-z]/g, m => m.toUpperCase());
+}
+
+/** @type {(typeof datasets[keyof typeof datasets])} */
+let current_dataset = datasets['bike share'];
+
+data_set_select.addEventListener('input', () => {
+    ({
+        dataset: chart_data,
+        x_axis,
+        y_axis,
+        metrics: line_metrics
+    } = current_dataset = datasets[data_set_select.value]);
+    header.textContent = `${current_dataset.name} Data Dashboard`;
+    const x_axis_label = /** @type {HTMLLabelElement} */ (
+        x_axis_select.previousElementSibling
+    );
+    x_axis_label.textContent = prettify(current_dataset.x_axis);
+    x_axis_select.replaceChildren();
+    const options = [];
+    for (const entry of chart_data) {
+        if (options.includes(entry[current_dataset.x_axis])) {
+            continue;
+        }
+        x_axis_select.add(
+            new Option(
+                entry[current_dataset.x_axis],
+                entry[current_dataset.x_axis]
+            )
+        );
+        options.push(entry[current_dataset.x_axis]);
+    }
+    options.length = 0;
+    const y_axis_label = /** @type {HTMLLabelElement} */ (
+        y_axis_select.previousElementSibling
+    );
+    y_axis_label.textContent = prettify(current_dataset.y_axis);
+    y_axis_select.replaceChildren();
+    for (const entry of chart_data) {
+        if (options.includes(entry[current_dataset.y_axis])) {
+            continue;
+        }
+        y_axis_select.add(
+            new Option(
+                entry[current_dataset.y_axis],
+                entry[current_dataset.y_axis]
+            )
+        );
+        options.push(entry[current_dataset.y_axis]);
+    }
+    options.length = 0;
+    metric_select.replaceChildren(
+        ...current_dataset.metrics.map(
+            metric => new Option(prettify(metric), metric)
+        )
+    );
+    data_preview.innerHTML = syntax_highlight(chart_data.slice(0, 6));
+});
+
+let {
+    dataset: chart_data,
+    x_axis,
+    y_axis,
+    metrics: line_metrics
+} = datasets['bike share'];
+
+let current_chart = null;
 
 // --- Populate dropdowns from data ---
-const months = [...new Set(chartData.map(r => r.month))];
-const hoods = [...new Set(chartData.map(r => r.hood))];
+const x_data = [...new Set(chart_data.map(r => r[x_axis]))];
+const y_data = [...new Set(chart_data.map(r => r[y_axis]))];
 
-months.forEach(m => monthSelect.add(new Option(m, m)));
-hoods.forEach(h => hoodSelect.add(new Option(h, h)));
+x_data.forEach(m => x_axis_select.add(new Option(m, m)));
+y_data.forEach(h => y_axis_select.add(new Option(h, h)));
 
-monthSelect.value = months[0];
-hoodSelect.value = hoods[0];
+x_axis_select.value = x_data[0];
+y_axis_select.value = y_data[0];
+
+/**
+ * @param {string} data
+ */
+function escape(data) {
+    return data.replace(/[<>"&]/g, m =>
+        m === '<' ? '&lt;' : m === '>' ? '&gt;' : m === '"' ? '&quot;' : '&amp;'
+    );
+}
+
+/**
+ * @param {object} json
+ */
+function syntax_highlight(json) {
+    if (Array.isArray(json)) {
+        return `<span style="color: #cc99ee">[</span><br />  ${json
+            .map(syntax_highlight)
+            .join(',<br />')
+            .split('<br />')
+            .join('<br />  ')}<br /><span style="color: #cc99ee">]</span>`;
+    }
+    if (typeof json !== 'object' || json === null) {
+        if (json === null) {
+            return `<b style="color: blue">null</b>`;
+        }
+        if (typeof json === 'number') {
+            return `<span style="color: #aaffaa">${JSON.stringify(
+                json
+            )}</span>`;
+        }
+        if (typeof json === 'string') {
+            return `<b style="color: #cc8833">${escape(
+                JSON.stringify(json)
+            )}</b>`;
+        }
+        return escape(JSON.stringify(json));
+    }
+    return `<span style="color: #99ccff">{</span><br />  ${Object.entries(json)
+        .map(([key, value]) => {
+            return `<b style="color: #cc8833">${escape(
+                JSON.stringify(key)
+            )}</b>: ${syntax_highlight(value)}`;
+        })
+        .join(',<br />  ')}</br>  <span style="color: #99ccff">}</span>`;
+}
 
 // Preview first 6 rows
-dataPreview.textContent = JSON.stringify(chartData.slice(0, 6), null, 2);
+data_preview.innerHTML = syntax_highlight(chart_data.slice(0, 6));
 
 // --- Main render ---
-renderBtn.addEventListener("click", () => {
-  const chartType = chartTypeSelect.value;
-  const month = monthSelect.value;
-  const hood = hoodSelect.value;
-  const metric = metricSelect.value;
+render.addEventListener('click', () => {
+    const chart_type = chart_type_select.value;
+    const x_axis = x_axis_select.value;
+    const y_axis = y_axis_select.value;
+    const metric = metric_select.value;
 
-  // Destroy old chart if it exists (common Chart.js gotcha)
-  if (currentChart) currentChart.destroy();
+    // Destroy old chart if it exists (common Chart.js gotcha)
+    if (current_chart) current_chart.destroy();
 
-  // Build chart config based on type
-  const config = buildConfig(chartType, { month, hood, metric });
+    // Build chart config based on type
+    const config = build_config(chart_type, { x_axis, y_axis, metric });
 
-  currentChart = new Chart(canvas, config);
+    current_chart = new Chart(canvas, config);
 });
 
 // --- Students: you’ll edit / extend these functions ---
-function buildConfig(type, { month, hood, metric }) {
-  if (type === "bar") return barByNeighborhood(month, metric);
-  if (type === "line") return lineOverTime(hood, ["trips", "revenueUSD"]);
-  if (type === "scatter") return scatterTripsVsTemp(hood);
-  if (type === "doughnut") return doughnutMemberVsCasual(month, hood);
-  if (type === "radar") return radarCompareNeighborhoods(month);
-  return barByNeighborhood(month, metric);
+/**
+ * @param {'bar' | 'line' | 'scatter' | 'doughnut' | 'radar'} type
+ */
+function build_config(type, { x_axis, y_axis, metric }) {
+    switch (type) {
+        case 'bar': {
+            return bar_by_neighborhood(x_axis, metric);
+        }
+        case 'line': {
+            return line_over_time(
+                y_axis,
+                line_metrics.slice(
+                    line_metrics.indexOf(metric_select.value),
+                    line_metrics.indexOf(metric_select.value) + 2
+                )
+            );
+        }
+        case 'scatter': {
+            return scatter_trips_vs_temp(y_axis);
+        }
+        case 'doughnut': {
+            return doughnut_member_vs_casual(x_axis, y_axis);
+        }
+        case 'radar': {
+            return radar_compare_neighborhoods(x_axis);
+        }
+    }
 }
 
 // Task A: BAR — compare neighborhoods for a given month
-function barByNeighborhood(month, metric) {
-  const rows = chartData.filter(r => r.month === month);
+function bar_by_neighborhood(month, metric) {
+    const rows = chart_data.filter(r => r[x_axis] === month);
 
-  const labels = rows.map(r => r.hood);
-  const values = rows.map(r => r[metric]);
+    const labels = rows.map(r => r[y_axis]);
+    const values = rows.map(r => r[metric]);
 
-  return {
-    type: "bar",
-    data: {
-      labels,
-      datasets: [{
-        label: `${metric} in ${month}`,
-        data: values
-      }]
-    },
-    options: {
-      responsive: true,
-      plugins: {
-        title: { display: true, text: `Neighborhood comparison (${month})` }
-      },
-      scales: {
-        y: { title: { display: true, text: metric } },
-        x: { title: { display: true, text: "Neighborhood" } }
-      }
-    }
-  };
+    return {
+        type: 'bar',
+        data: {
+            labels,
+            datasets: [
+                {
+                    label: `${prettify(metric)} in ${month}`,
+                    data: values
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                title: {
+                    display: true,
+                    text: `Neighborhood comparison (${month})`
+                }
+            },
+            scales: {
+                y: { title: { display: true, text: metric } },
+                x: { title: { display: true, text: 'Neighborhood' } }
+            }
+        }
+    };
 }
 
 // Task B: LINE — trend over time for one neighborhood (2 datasets)
-function lineOverTime(hood, metrics) {
-  const rows = chartData.filter(r => r.hood === hood);
+function line_over_time(hood, metrics) {
+    const rows = chart_data.filter(r => r[y_axis] === hood);
 
-  const labels = rows.map(r => r.month);
+    const labels = rows.map(r => r[x_axis]);
 
-  const datasets = metrics.map(m => ({
-    label: m,
-    data: rows.map(r => r[m])
-  }));
+    const datasets = metrics.map(m => ({
+        label: prettify(m),
+        data: rows.map(r => r[m])
+    }));
 
-  return {
-    type: "line",
-    data: { labels, datasets },
-    options: {
-      responsive: true,
-      plugins: {
-        title: { display: true, text: `Trends over time: ${hood}` }
-      },
-      scales: {
-        y: { title: { display: true, text: "Value" } },
-        x: { title: { display: true, text: "Month" } }
-      }
-    }
-  };
+    return {
+        type: 'line',
+        data: { labels, datasets },
+        options: {
+            responsive: true,
+            plugins: {
+                title: { display: true, text: `Trends over time: ${hood}` }
+            },
+            scales: {
+                y: { title: { display: true, text: 'Value' } },
+                x: { title: { display: true, text: 'Month' } }
+            }
+        }
+    };
 }
 
 // SCATTER — relationship between temperature and trips
-function scatterTripsVsTemp(hood) {
-  const rows = chartData.filter(r => r.hood === hood);
+function scatter_trips_vs_temp(hood) {
+    const rows = chart_data.filter(r => r[y_axis] === hood);
 
-  const points = rows.map(r => ({ x: r.tempC, y: r.trips }));
+    const metric = current_dataset.metrics
+        .filter(metric => metric_select.value !== metric)
+        .at(-2);
 
-  return {
-    type: "scatter",
-    data: {
-      datasets: [{
-        label: `Trips vs Temp (${hood})`,
-        data: points
-      }]
-    },
-    options: {
-      plugins: {
-        title: { display: true, text: `Does temperature affect trips? (${hood})` }
-      },
-      scales: {
-        x: { title: { display: true, text: "Temperature (C)" } },
-        y: { title: { display: true, text: "Trips" } }
-      }
-    }
-  };
+    const points = rows.map(r => ({ x: r[metric], y: r[metric_select.value] }));
+
+    return {
+        type: 'scatter',
+        data: {
+            datasets: [
+                {
+                    label: `${prettify(metric_select.value)} vs ${prettify(
+                        metric
+                    )} (${hood})`,
+                    data: points
+                }
+            ]
+        },
+        options: {
+            plugins: {
+                title: {
+                    display: true,
+                    text: `Does ${prettify(metric)} affect ${prettify(
+                        metric_select.value
+                    )}? (${hood})`
+                }
+            },
+            scales: {
+                x: { title: { display: true, text: prettify(metric) } },
+                y: {
+                    title: {
+                        display: true,
+                        text: prettify(metric_select.value)
+                    }
+                }
+            }
+        }
+    };
 }
 
 // DOUGHNUT — member vs casual share for one hood + month
-function doughnutMemberVsCasual(month, hood) {
-  const row = chartData.find(r => r.month === month && r.hood === hood);
-
-  const member = Math.round(row.memberShare * 100);
-  const casual = 100 - member;
-
-  return {
-    type: "doughnut",
-    data: {
-      labels: ["Members (%)", "Casual (%)"],
-      datasets: [{ label: "Rider mix", data: [member, casual] }]
-    },
-    options: {
-      plugins: {
-        title: { display: true, text: `Rider mix: ${hood} (${month})` }
-      }
+function doughnut_member_vs_casual(month, hood) {
+    const row = chart_data.find(r => r[x_axis] === month && r[y_axis] === hood);
+    if (current_dataset.name === 'BikeShare') {
+        return {
+            type: 'doughnut',
+            data: {
+                labels: ['Members (%)', 'Casual (%)'],
+                datasets: [
+                    {
+                        label: 'Rider mix',
+                        data: [
+                            (row.memberShare * 100) | 0,
+                            100 - ((row.memberShare * 100) | 0)
+                        ]
+                    }
+                ]
+            },
+            options: {
+                plugins: {
+                    title: {
+                        display: true,
+                        text: `Rider mix: ${hood} (${month})`
+                    }
+                }
+            }
+        };
     }
-  };
+
+    const member = Math.round(
+        current_dataset.name === 'BikeShare'
+            ? row.memberShare * 100
+            : current_dataset.name === 'Climate'
+            ? row.humidityPct
+            : row.reviewScore
+    );
+    const casual = 100 - member;
+
+    return {
+        type: 'doughnut',
+        data: {
+            labels: ['Members (%)', 'Casual (%)'],
+            datasets: [{ label: 'Rider mix', data: [member, casual] }]
+        },
+        options: {
+            plugins: {
+                title: { display: true, text: `Rider mix: ${hood} (${month})` }
+            }
+        }
+    };
 }
 
 // RADAR — compare neighborhoods across multiple metrics for one month
-function radarCompareNeighborhoods(month) {
-  const rows = chartData.filter(r => r.month === month);
+function radar_compare_neighborhoods(month) {
+    const rows = chart_data.filter(r => r[x_axis] === month);
 
-  const metrics = ["trips", "revenueUSD", "avgDurationMin", "incidents"];
-  const labels = metrics;
+    const metrics = current_dataset.metrics;
+    const labels = metrics.map(label => prettify(label));
 
-  const datasets = rows.map(r => ({
-    label: r.hood,
-    data: metrics.map(m => r[m])
-  }));
+    const datasets = rows.map(r => ({
+        label: r[y_axis],
+        data: metrics.map(m => r[m])
+    }));
 
-  return {
-    type: "radar",
-    data: { labels, datasets },
-    options: {
-      plugins: {
-        title: { display: true, text: `Multi-metric comparison (${month})` }
-      }
-    }
-  };
+    return {
+        type: 'radar',
+        data: { labels, datasets },
+        options: {
+            plugins: {
+                title: {
+                    display: true,
+                    text: `Multi-metric comparison (${month})`
+                }
+            }
+        }
+    };
 }

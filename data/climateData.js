@@ -1,5 +1,5 @@
 // Climate dataset (fake but plausible monthly averages)
-export const climateData = [
+export const climateData = /** @type {const} */ ([
   // Month format: YYYY-MM. Cities: Phoenix, Seattle, Chicago, Miami
   { month: "2025-01", city: "Phoenix", avgTempC: 13.4, minTempC: 6.2,  maxTempC: 20.1, precipMM: 21, humidityPct: 38, windKph: 10, airQualityIndex: 62, sunshineHours: 250 },
   { month: "2025-01", city: "Seattle", avgTempC: 5.6,  minTempC: 2.1,  maxTempC: 8.8,  precipMM: 142, humidityPct: 82, windKph: 12, airQualityIndex: 48, sunshineHours:  80 },
@@ -60,4 +60,4 @@ export const climateData = [
   { month: "2025-12", city: "Seattle", avgTempC: 5.7,  minTempC: 2.3,  maxTempC: 8.4,  precipMM: 152, humidityPct: 84, windKph: 13, airQualityIndex: 49, sunshineHours:  70 },
   { month: "2025-12", city: "Chicago", avgTempC: -1.4, minTempC: -6.0, maxTempC: 2.1,  precipMM:  38, humidityPct: 73, windKph: 18, airQualityIndex: 56, sunshineHours: 105 },
   { month: "2025-12", city: "Miami",   avgTempC: 21.2, minTempC: 17.6, maxTempC: 24.8, precipMM:  54, humidityPct: 74, windKph: 15, airQualityIndex: 50, sunshineHours: 210 },
-];
+]);

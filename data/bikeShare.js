@@ -1,5 +1,5 @@
 // Each row = one neighborhood in one month. fake but realistic data for a bike share company in a city with 5 neighborhoods, over 12 months.
-export const bikeShare = [
+export const bikeShare = /** @type {const} */ ([
   // month, neighborhood, trips, revenueUSD, avgDurationMin, incidents, tempC, precipMM, memberShare (0..1)
   { month: "2025-01", hood: "Downtown",  trips: 18200, revenueUSD:  61240, avgDurationMin: 14.2, incidents: 18, tempC:  8.2, precipMM: 112, memberShare: 0.74 },
   { month: "2025-01", hood: "Midtown",   trips: 13450, revenueUSD:  43810, avgDurationMin: 15.6, incidents: 11, tempC:  7.8, precipMM: 120, memberShare: 0.70 },
@@ -72,4 +72,4 @@ export const bikeShare = [
   { month: "2025-12", hood: "Uptown",    trips:  9900, revenueUSD:  29860, avgDurationMin: 16.7, incidents:  8, tempC:  7.9, precipMM: 138, memberShare: 0.67 },
   { month: "2025-12", hood: "Riverside", trips:  8350, revenueUSD:  25420, avgDurationMin: 18.1, incidents:  7, tempC:  7.5, precipMM: 145, memberShare: 0.64 },
   { month: "2025-12", hood: "Hilltop",   trips:  7000, revenueUSD:  21400, avgDurationMin: 18.9, incidents:  6, tempC:  6.8, precipMM: 158, memberShare: 0.62 },
-];
+]);
