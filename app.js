@@ -8,7 +8,6 @@ const x_axis_select = document.getElementById('monthSelect');
 const y_axis_select = document.getElementById('hoodSelect');
 const metric_select = document.getElementById('metricSelect');
 const chart_type_select = document.getElementById('chartType');
-const render = document.getElementById('renderBtn');
 const data_preview = document.getElementById('dataPreview');
 const canvas = document.getElementById('chartCanvas');
 const data_set_select = document.querySelector('#dataset-select');
@@ -176,21 +175,90 @@ function syntax_highlight(json) {
 // Preview first 6 rows
 data_preview.innerHTML = syntax_highlight(chart_data.slice(0, 6));
 
-// --- Main render ---
-render.addEventListener('click', () => {
+const animation_config = {
+    resize: {
+        properties: ['x', 'y', 'width', 'height'],
+        duration: 400,
+        easing: 'linear',
+        loop: context => context.active
+    }
+};
+
+/**
+ * @template A, B
+ * @param {A} prev
+ * @param {B} curr
+ * @returns {asserts prev is A & B}
+ */
+function diff_and_patch(prev, curr) {
+    if (Array.isArray(prev) && Array.isArray(curr)) {
+        for (let i = 0; i < curr.length; i++) {
+            if (
+                !Reflect.has(prev, i) ||
+                typeof curr[i] !== 'object' ||
+                curr[i] === null ||
+                typeof prev[i] !== 'object' ||
+                prev[i] === null
+            ) {
+                prev[i] = curr[i];
+            } else {
+                diff_and_patch(prev[i], curr[i]);
+            }
+        }
+        if (prev.length !== curr.length) {
+            prev.length = curr.length;
+        }
+        return;
+    }
+    console.log(prev, curr);
+    for (const key of Object.keys(curr)) {
+        console.log(key, prev[key], curr[key]);
+        if (prev[key] !== curr[key]) {
+            if (
+                !Reflect.has(prev, key) ||
+                typeof curr[key] !== 'object' ||
+                curr[key] === null ||
+                typeof prev[key] !== 'object' ||
+                prev[key] === null
+            ) {
+                prev[key] = curr[key];
+            } else {
+                diff_and_patch(prev[key], curr[key]);
+            }
+        }
+    }
+    for (const key of Object.keys(prev)) {
+        if (!Reflect.has(curr, key)) {
+            delete prev[key];
+        }
+    }
+}
+
+function render() {
     const chart_type = chart_type_select.value;
     const x_axis = x_axis_select.value;
     const y_axis = y_axis_select.value;
     const metric = metric_select.value;
 
-    // Destroy old chart if it exists (common Chart.js gotcha)
-    if (current_chart) current_chart.destroy();
-
     // Build chart config based on type
     const config = build_config(chart_type, { x_axis, y_axis, metric });
+    console.log(config, current_chart);
+    if (current_chart === null || current_chart.config.type !== config.type) {
+        // Destroy old chart if it exists (common Chart.js gotcha)
+        if (current_chart) current_chart.destroy();
 
-    current_chart = new Chart(canvas, config);
-});
+        current_chart = new Chart(canvas, config);
+        return;
+    }
+    diff_and_patch(current_chart.options, config.options);
+    diff_and_patch(current_chart.data, config.data);
+    console.log(current_chart);
+    current_chart.update('resize');
+    // current_chart = new Chart(canvas, config);
+}
+
+document.body.addEventListener('input', render);
+render();
 
 // --- Students: you’ll edit / extend these functions ---
 /**
@@ -241,6 +309,8 @@ function bar_by_neighborhood(month, metric) {
             ]
         },
         options: {
+            animation: true,
+            transitions: animation_config,
             responsive: true,
             plugins: {
                 title: {
@@ -271,6 +341,8 @@ function line_over_time(hood, metrics) {
         type: 'line',
         data: { labels, datasets },
         options: {
+            animation: true,
+            transitions: animation_config,
             responsive: true,
             plugins: {
                 title: { display: true, text: `Trends over time: ${hood}` }
@@ -306,6 +378,8 @@ function scatter_trips_vs_temp(hood) {
             ]
         },
         options: {
+            animation: true,
+            transitions: animation_config,
             plugins: {
                 title: {
                     display: true,
@@ -346,6 +420,8 @@ function doughnut_member_vs_casual(month, hood) {
                 ]
             },
             options: {
+                animation: true,
+                transitions: animation_config,
                 plugins: {
                     title: {
                         display: true,
@@ -356,24 +432,50 @@ function doughnut_member_vs_casual(month, hood) {
         };
     }
 
-    const member = Math.round(
-        current_dataset.name === 'BikeShare'
-            ? row.memberShare * 100
-            : current_dataset.name === 'Climate'
-            ? row.humidityPct
-            : row.reviewScore
+    /**
+     * @template T, U
+     * @param {Array<[T, U]>} entries
+     * @returns {[T[], U[]]}
+     */
+    function split_entries(entries) {
+        const res = [[], []];
+        for (const [a, b] of entries) {
+            res[0].push(a);
+            res[1].push(b);
+        }
+        return res;
+    }
+
+    const [labels, data] = split_entries(
+        current_dataset.name === 'Game Sales'
+            ? current_dataset.dataset
+                  .filter(({ publisher: m }) => m === month)
+                  .map(({ region, [metric_select.value]: metric }) => [
+                      region,
+                      metric
+                  ])
+            : current_dataset.dataset
+                  .filter(({ month: m }) => m === month)
+                  .map(({ city, [metric_select.value]: metric }) => [
+                      city,
+                      metric
+                  ])
     );
-    const casual = 100 - member;
 
     return {
         type: 'doughnut',
         data: {
-            labels: ['Members (%)', 'Casual (%)'],
-            datasets: [{ label: 'Rider mix', data: [member, casual] }]
+            labels,
+            datasets: [{ label: prettify(metric_select.value), data: data }]
         },
         options: {
+            animation: true,
+            transitions: animation_config,
             plugins: {
-                title: { display: true, text: `Rider mix: ${hood} (${month})` }
+                title: {
+                    display: true,
+                    text: `${prettify(metric_select.value)}: ${hood} (${month})`
+                }
             }
         }
     };
@@ -395,6 +497,8 @@ function radar_compare_neighborhoods(month) {
         type: 'radar',
         data: { labels, datasets },
         options: {
+            animation: true,
+            transitions: animation_config,
             plugins: {
                 title: {
                     display: true,
